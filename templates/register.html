@@ -1,0 +1,74 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Create Account — AI Code Explainer</title>
+<meta name="description" content="Create your free AI Code Explainer account and start understanding code in seconds." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%237c6cff'/><text x='50%' y='65%' font-size='50' font-weight='bold' font-family='monospace' fill='%23ffffff' text-anchor='middle'>&lt;/&gt;</text></svg>" />
+<link rel="stylesheet" href="{% static 'css/style.css' %}" />
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <a class="brand" href="{% url 'home' %}"><span class="brand-mark">&lt;/&gt;</span><span class="brand-name">AI Code <span>Explainer</span></span></a>
+    <h1>Create your account</h1>
+    <p class="sub">Free while in prototype. No credit card required.</p>
+
+    {% if messages %}
+      <div style="margin-bottom: 16px;">
+        {% for message in messages %}
+          <div style="padding: 10px 14px; border-radius: 8px; font-size: 13px; margin-bottom: 8px; {% if message.tags == 'error' %}background: rgba(248,113,113,0.15); color: #f87171; border: 1px solid rgba(248,113,113,0.3);{% else %}background: rgba(52,211,153,0.15); color: #34d399; border: 1px solid rgba(52,211,153,0.3);{% endif %}">
+            {{ message }}
+          </div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form id="registerForm" method="POST" action="{% url 'register' %}" novalidate>
+      {% csrf_token %}
+      <div class="field">
+        <label for="regName">Full Name</label>
+        <input class="input" id="regName" name="name" type="text" placeholder="Aarav Sharma" required />
+        <small class="err-msg"></small>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="regUsername">Username</label>
+          <input class="input" id="regUsername" name="username" type="text" placeholder="aarav_dev" required />
+          <small class="err-msg"></small>
+        </div>
+        <div class="field">
+          <label for="regEmail">Email</label>
+          <input class="input" id="regEmail" name="email" type="email" placeholder="you@example.com" required />
+          <small class="err-msg"></small>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="field">
+          <label for="regPassword">Password</label>
+          <input class="input" id="regPassword" name="password" type="password" placeholder="Min 8 chars + number" required />
+          <small class="err-msg"></small>
+        </div>
+        <div class="field">
+          <label for="regConfirm">Confirm Password</label>
+          <input class="input" id="regConfirm" name="confirm_password" type="password" placeholder="Repeat password" required />
+          <small class="err-msg"></small>
+        </div>
+      </div>
+      <div class="row-between">
+        <label class="check"><input type="checkbox" id="regTerms" required /> I agree to the Terms &amp; Privacy Policy</label>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Create Account</button>
+    </form>
+
+    <p class="auth-alt">Already have an account? <a class="link" href="{% url 'login' %}">Login</a></p>
+  </div>
+</div>
+<script src="{% static 'js/script.js' %}"></script>
+</body>
+</html>

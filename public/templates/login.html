@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Login — AI Code Explainer</title>
+<meta name="description" content="Sign in to your AI Code Explainer account to explain, debug and optimize code with AI." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%237c6cff'/><text x='50%' y='65%' font-size='50' font-weight='bold' font-family='monospace' fill='%23ffffff' text-anchor='middle'>&lt;/&gt;</text></svg>" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<div class="auth-wrap">
+  <div class="auth-card">
+    <a class="brand" href="index.html"><span class="brand-mark">&lt;/&gt;</span><span class="brand-name">AI Code <span>Explainer</span></span></a>
+    <h1>Welcome back</h1>
+    <p class="sub">Sign in to continue analyzing your code with AI.</p>
+
+    <form id="loginForm" novalidate>
+      <div class="field">
+        <label for="loginId">Email or Username</label>
+        <input class="input" id="loginId" type="text" placeholder="you@example.com" autocomplete="username" />
+        <small class="err-msg"></small>
+      </div>
+      <div class="field">
+        <label for="loginPassword">Password</label>
+        <input class="input" id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password" />
+        <small class="err-msg"></small>
+      </div>
+      <div class="row-between">
+        <label class="check"><input type="checkbox" id="rememberMe" /> Remember me</label>
+        <a class="link" href="#">Forgot password?</a>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit">Login</button>
+    </form>
+
+    <p class="auth-alt">Don't have an account? <a class="link" href="register.html">Create one</a></p>
+    <p class="form-note">Prototype only — no backend authentication yet.</p>
+  </div>
+</div>
+<script src="/static/js/script.js"></script>
+</body>
+</html>

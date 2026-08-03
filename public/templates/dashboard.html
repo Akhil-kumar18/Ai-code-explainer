@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Dashboard — AI Code Explainer</title>
+<meta name="description" content="Your AI Code Explainer dashboard: recent analyses, language usage and quick AI actions." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%237c6cff'/><text x='50%' y='65%' font-size='50' font-weight='bold' font-family='monospace' fill='%23ffffff' text-anchor='middle'>&lt;/&gt;</text></svg>" />
+<link rel="stylesheet" href="/static/css/style.css" />
+</head>
+<body>
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <a class="brand" href="index.html"><span class="brand-mark">&lt;/&gt;</span><span class="brand-name">AI Code <span>Explainer</span></span></a>
+    <div class="side-label">Workspace</div>
+    <nav class="side-nav">
+      <a href="dashboard.html"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>Dashboard</a>
+      <a href="explainer.html"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/></svg>Code Explainer</a>
+      <a href="history.html"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>History</a>
+      <a href="profile.html"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c1.6-3.6 4.4-5.4 8-5.4s6.4 1.8 8 5.4"/></svg>Profile</a>
+    </nav>
+
+    <div class="side-upsell">
+      <strong>Prototype build</strong>
+      <p>Mock AI responses. Django backend coming next.</p>
+      <a class="btn btn-primary btn-sm btn-block" href="explainer.html">Open Workspace</a>
+    </div>
+
+    <div class="side-foot">
+      <nav class="side-nav">
+        <a href="#"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.9l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-2.9 1.2V21a2 2 0 11-4 0v-.1A1.7 1.7 0 006 19.4a2 2 0 11-2.8-2.8l.1-.1A1.7 1.7 0 003 13.6H3a2 2 0 110-4h.1A1.7 1.7 0 004.6 6a2 2 0 112.8-2.8l.1.1A1.7 1.7 0 0010.4 3V3a2 2 0 114 0v.1A1.7 1.7 0 0018 4.6a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 001.2 2.9H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1.6z"/></svg>Settings</a>
+        <a href="#" data-logout><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M15 17l5-5-5-5M20 12H9M10 3H6a2 2 0 00-2 2v14a2 2 0 002 2h4"/></svg>Logout</a>
+      </nav>
+    </div>
+  </aside>
+  <div class="backdrop"></div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <header class="topbar">
+      <div class="topbar-title">
+        <button class="icon-btn menu-btn" aria-label="Open menu"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+        <h1>AI Code Explainer</h1>
+        <span class="crumb">/ Dashboard</span>
+      </div>
+      <div class="topbar-right">
+        <button class="icon-btn" data-theme-toggle aria-label="Toggle theme">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+        </button>
+        <div class="dropdown">
+          <button class="profile-btn" data-dd-toggle>
+            <span class="avatar">AS</span><span>aarav_dev</span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
+          <div class="dropdown-menu">
+            <div class="dropdown-head"><strong>Aarav Sharma</strong><span>aarav.sharma@example.com</span></div>
+            <a href="profile.html">Profile</a>
+            <a href="history.html">History</a>
+            <a href="#">Settings</a>
+            <button data-logout>Logout</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="page">
+      <div class="page-head">
+        <div>
+          <h2>Welcome back, Aarav 👋</h2>
+          <p>Here is what your AI workspace has been doing lately.</p>
+        </div>
+        <a class="btn btn-primary" href="explainer.html">New Analysis</a>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat"><div class="k">Total Analyses</div><div class="v" id="dashTotal">5</div><div class="d">+2 this week</div></div>
+        <div class="stat"><div class="k">Code Explanations</div><div class="v">18</div><div class="d">64% of total</div></div>
+        <div class="stat"><div class="k">Errors Found</div><div class="v">12</div><div class="d">9 resolved</div></div>
+        <div class="stat"><div class="k">Code Fixes</div><div class="v">7</div><div class="d">avg −38% lines</div></div>
+      </div>
+
+      <div class="split-2">
+        <section class="panel">
+          <div class="panel-head"><h3>Recent analyses</h3><a class="link" href="history.html">View all</a></div>
+          <div class="panel-body tight" id="recentList"></div>
+        </section>
+
+        <div style="display:grid; gap:18px">
+          <section class="panel">
+            <div class="panel-head"><h3>Quick actions</h3></div>
+            <div class="panel-body">
+              <div class="qa-grid">
+                <a class="qa" href="explainer.html"><span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h10M4 18h13"/></svg></span><span><strong>Explain Code</strong><small>Plain-language breakdown</small></span></a>
+                <a class="qa" href="explainer.html"><span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 17h.01"/></svg></span><span><strong>Find Errors</strong><small>Syntax &amp; logic scan</small></span></a>
+                <a class="qa" href="explainer.html"><span class="ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></svg></span><span><strong>Optimize Code</strong><small>Cleaner, faster rewrite</small></span></a>
+              </div>
+            </div>
+          </section>
+
+          <section class="panel">
+            <div class="panel-head"><h3>Language usage</h3><span class="hint">last 30 days</span></div>
+            <div class="panel-body">
+              <div class="bar-row"><span class="name">Python</span><span class="bar"><i style="width:62%"></i></span><span class="pct">62%</span></div>
+              <div class="bar-row"><span class="name">JavaScript</span><span class="bar"><i style="width:41%"></i></span><span class="pct">41%</span></div>
+              <div class="bar-row"><span class="name">Java</span><span class="bar"><i style="width:24%"></i></span><span class="pct">24%</span></div>
+              <div class="bar-row" style="margin-bottom:0"><span class="name">C++</span><span class="bar"><i style="width:15%"></i></span><span class="pct">15%</span></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="/static/js/script.js"></script>
+</body>
+</html>
