@@ -149,3 +149,9 @@ Open your browser and navigate to:
 * **CSRF Protection**: All `POST` Fetch API calls send Django's `X-CSRFToken` header.
 * **Server-side API Key**: The Gemini API key is loaded strictly in `analyzer/ai_service.py` via environment variables and never exposed to the client.
 * **No Arbitrary Code Execution**: Code is analyzed textually by Gemini AI and never executed on the host server.
+
+## Future Improvements
+- Improve UI responsiveness.
+- Enhance error handling.
+- Optimize Gemini API responses.
+- Add more code explanation examples.
