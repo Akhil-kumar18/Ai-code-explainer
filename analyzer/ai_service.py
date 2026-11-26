@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import logging
 from dotenv import load_dotenv
@@ -22,71 +23,99 @@ def analyze_code(code: str, language: str, action: str) -> dict:
         logger.warning("GEMINI_API_KEY is not configured. Returning structured fallback/mock result.")
         return get_fallback_response(code, language, action, note="Gemini API Key not set in .env file.")
 
-    prompt = f"""
-You are an expert AI software engineer and code reviewer.
-Analyze the following {language} code snippet for action: "{action}".
+    action_focus = ""
+    action_lower = action.lower()
+    if "error" in action_lower:
+        action_focus = "PRIORITY: Perform a thorough audit for bugs, syntax errors, logical defects, off-by-one errors, null pointers/undefined accesses, and type errors. Populate the 'errors' array with every found issue, exact line reference, detailed explanation, and precise fix. If code has errors, provide the repaired code in 'corrected_code'."
+    elif "fix" in action_lower:
+        action_focus = "PRIORITY: Fix all bugs, syntax errors, and edge-case failures. Provide the complete corrected, working, and ready-to-run code in 'corrected_code'. Explain each fix clearly in 'errors' and 'overview'."
+    elif "optimize" in action_lower:
+        action_focus = "PRIORITY: Optimize time and space algorithmic complexity, memory usage, and idiomatic structure. Provide the optimized code in 'optimized_code'. Provide accurate Big-O complexities and detail the performance gains in 'complexity_explanation' and 'suggestions'."
+    else: # explain
+        action_focus = "PRIORITY: Provide a clear, beginner-to-advanced breakdown explaining the purpose, control flow, functions, and logic of each line in 'line_by_line' and a cohesive high-level summary in 'overview'."
+
+    prompt = f"""You are a principal software engineer and expert code reviewer.
+Analyze the following {language} code snippet for the requested action: "{action}".
+
+{action_focus}
 
 CODE TO ANALYZE:
-```
+```{language.lower()}
 {code}
 ```
 
 INSTRUCTIONS:
-Respond ONLY with a single valid JSON object (no markdown code blocks, no ```json wrapper, just pure raw JSON).
-The JSON MUST follow this exact schema structure:
+You MUST respond with a single valid JSON object strictly matching this schema (do NOT include markdown code fences around the JSON):
 
 {{
-  "overview": "A clear, beginner-friendly 2-3 sentence overview of what the code does or what action was taken.",
+  "overview": "A clear, comprehensive explanation of what the code does or the results of the {action} action.",
+  "output": "Exact expected console standard output (stdout) when this code is executed (e.g. 'Total: 447'). If no output is printed, state 'No standard output produced.'",
   "line_by_line": [
     {{
       "line": 1,
-      "code": "code snippet for line",
-      "explanation": "Explanation of line 1"
+      "code": "line of code",
+      "explanation": "Clear explanation of what this line does"
     }}
   ],
   "errors": [
     {{
-      "type": "Error/Warning category",
-      "line": "Line number or reference",
-      "explanation": "Description of the issue",
-      "solution": "Suggested fix"
+      "type": "SyntaxError | LogicError | Warning | BestPractice",
+      "line": "Line number or reference (e.g. 'Line 3' or 'General')",
+      "explanation": "Clear description of the issue or vulnerability",
+      "solution": "Specific actionable fix"
     }}
   ],
-  "corrected_code": "Complete corrected and working version of the code snippet if errors or fixes were requested, else clean original code",
-  "optimized_code": "Optimized version of the code with better efficiency or readability",
+  "corrected_code": "Complete working version of the code snippet with all bugs fixed",
+  "optimized_code": "Optimized version of the code with improved algorithmic time/space efficiency or modern idiomatic conventions",
   "suggestions": [
-    "Key recommendation 1",
-    "Key recommendation 2"
+    "Specific actionable recommendation 1",
+    "Specific actionable recommendation 2"
   ],
-  "time_complexity": "e.g. O(n)",
-  "space_complexity": "e.g. O(1)"
+  "time_complexity": "e.g. O(n) or O(1)",
+  "space_complexity": "e.g. O(1) or O(n)",
+  "complexity_explanation": "Detailed explanation of why the time and space complexity are what they are, and how loops or data structures impact performance."
 }}
 
-Provide thoughtful, high quality analysis based on the requested action ({action}).
+If there are no errors found, provide an empty array `[]` for "errors".
+Both "corrected_code" and "optimized_code" should contain only the raw source code (no markdown backticks).
 """
 
     raw_response = None
     last_error = None
-    candidate_models = ["gemini-flash-latest", "gemini-2.0-flash", "gemini-2.0-flash-lite"]
+    # Fast, available, and active Gemini models in late 2026
+    candidate_models = [
+        "gemini-3.5-flash-lite",
+        "gemini-flash-lite-latest",
+        "gemini-3.5-flash",
+        "gemini-3.8-flash",
+        "gemini-flash-latest",
+    ]
 
     # Try SDK v2: google.genai
     try:
         from google import genai
+        from google.genai import types
+
         client = genai.Client(api_key=api_key)
         for model_name in candidate_models:
             try:
                 response = client.models.generate_content(
                     model=model_name,
                     contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        temperature=0.2,
+                    )
                 )
                 if response and response.text:
                     raw_response = response.text
+                    logger.info(f"Gemini API succeeded using model: {model_name}")
                     break
             except Exception as e_model:
                 last_error = e_model
-                logger.debug(f"genai model {model_name} failed: {e_model}")
+                logger.warning(f"google.genai model '{model_name}' failed: {e_model}")
     except Exception as e1:
-        logger.debug(f"google.genai SDK v2 not available or failed: {e1}")
+        logger.warning(f"google.genai SDK v2 not available or client init failed: {e1}")
 
     # Fallback to SDK v1: google.generativeai if raw_response is still None
     if not raw_response:
@@ -95,24 +124,30 @@ Provide thoughtful, high quality analysis based on the requested action ({action
             genai_v1.configure(api_key=api_key)
             for model_name in candidate_models:
                 try:
-                    model = genai_v1.GenerativeModel(model_name)
+                    model = genai_v1.GenerativeModel(
+                        model_name,
+                        generation_config={"response_mime_type": "application/json", "temperature": 0.2}
+                    )
                     response = model.generate_content(prompt)
                     if response and response.text:
                         raw_response = response.text
+                        logger.info(f"google.generativeai v1 succeeded using model: {model_name}")
                         break
                 except Exception as e_model_v1:
                     last_error = e_model_v1
-                    logger.debug(f"generativeai model {model_name} failed: {e_model_v1}")
+                    logger.warning(f"google.generativeai model '{model_name}' failed: {e_model_v1}")
         except Exception as e2:
             logger.error(f"google.generativeai SDK v1 failed: {e2}")
 
     if not raw_response:
         err_msg = str(last_error) if last_error else "Could not connect to Gemini API."
+        logger.error(f"All Gemini models failed: {err_msg}")
         return get_fallback_response(code, language, action, note=f"API Note: {err_msg}")
 
     # Clean and parse JSON
     try:
         text = raw_response.strip()
+        # Remove any markdown code fences if present
         if text.startswith("```"):
             lines = text.splitlines()
             if lines[0].startswith("```"):
@@ -120,9 +155,14 @@ Provide thoughtful, high quality analysis based on the requested action ({action
             if lines and lines[-1].startswith("```"):
                 lines = lines[:-1]
             text = "\n".join(lines).strip()
-        
+
+        # If text has leading/trailing non-JSON characters, extract the outermost JSON object
+        json_match = re.search(r'(\{[\s\S]*\})', text)
+        if json_match:
+            text = json_match.group(1)
+
         data = json.loads(text)
-        
+
         # Helper to strip markdown code blocks from code fields
         def clean_code_block(c):
             if isinstance(c, str):
@@ -140,6 +180,18 @@ Provide thoughtful, high quality analysis based on the requested action ({action
             data["corrected_code"] = clean_code_block(data["corrected_code"])
         if "optimized_code" in data:
             data["optimized_code"] = clean_code_block(data["optimized_code"])
+
+        # Ensure all required keys exist
+        data.setdefault("overview", "Code analysis complete.")
+        data.setdefault("output", "No standard output produced.")
+        data.setdefault("line_by_line", [])
+        data.setdefault("errors", [])
+        data.setdefault("corrected_code", code)
+        data.setdefault("optimized_code", code)
+        data.setdefault("suggestions", [])
+        data.setdefault("time_complexity", "O(1)")
+        data.setdefault("space_complexity", "O(1)")
+        data.setdefault("complexity_explanation", f"Time complexity is {data.get('time_complexity', 'O(1)')} and space complexity is {data.get('space_complexity', 'O(1)')}.")
 
         return data
     except Exception as parse_err:
@@ -206,16 +258,16 @@ def get_fallback_response(code: str, language: str, action: str, note: str = "",
             if stripped.startswith(("def ", "if ", "elif ", "else", "for ", "while ", "class ")) and not stripped.endswith(":") and not stripped.endswith("\\") and not stripped.startswith("#"):
                 errors.append({
                     "type": "SyntaxError",
-                    "line": str(idx),
+                    "line": f"Line {idx}",
                     "explanation": f"Line {idx} appears to be missing a trailing colon (:).",
                     "solution": f"Add a colon at the end of line {idx}: {stripped}:"
                 })
-        
+
         # Check mismatched parenthesis
         if stripped.count("(") != stripped.count(")") and not stripped.startswith(("#", "//")):
             errors.append({
                 "type": "SyntaxWarning",
-                "line": str(idx),
+                "line": f"Line {idx}",
                 "explanation": f"Line {idx} has unmatched parentheses (count '(' is {stripped.count('(')}, ')' is {stripped.count(')')}).",
                 "solution": "Ensure all open parentheses are properly closed."
             })
@@ -250,15 +302,9 @@ def get_fallback_response(code: str, language: str, action: str, note: str = "",
 
     return {
         "overview": overview,
+        "output": "No standard console output captured.",
         "line_by_line": line_by_line,
-        "errors": errors if errors else [
-            {
-                "type": "Notice",
-                "line": "General",
-                "explanation": "No critical syntax or logic bugs detected in standard scan.",
-                "solution": "Ensure runtime arguments and boundary cases are validated."
-            }
-        ],
+        "errors": errors,
         "corrected_code": code,
         "optimized_code": code,
         "suggestions": [
@@ -270,3 +316,53 @@ def get_fallback_response(code: str, language: str, action: str, note: str = "",
         "space_complexity": space_cx,
         "complexity_explanation": f"Time complexity is estimated at {time_cx} based on loop nesting depth ({max_nesting} level(s)). Space complexity is estimated at {space_cx}."
     }
+
+
+def evaluate_code_output(code: str, language: str) -> str:
+    """
+    Evaluates or predicts the console output of code snippets in languages
+    that do not have a local compiler/runtime installed.
+    """
+    api_key = get_api_key()
+    if not api_key:
+        return "Console execution output requires Gemini API key."
+
+    prompt = f"""Predict the exact console standard output (stdout) that running this {language} code produces.
+Output ONLY the exact stdout text that would be printed to the terminal. Do not include markdown code blocks or explanations.
+
+CODE:
+```{language.lower()}
+{code}
+```
+"""
+    candidate_models = [
+        "gemini-3.5-flash-lite",
+        "gemini-flash-lite-latest",
+        "gemini-3.5-flash",
+    ]
+
+    try:
+        from google import genai
+        client = genai.Client(api_key=api_key)
+        for model_name in candidate_models:
+            try:
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt
+                )
+                if resp and resp.text:
+                    out = resp.text.strip()
+                    if out.startswith("```"):
+                        out_lines = out.splitlines()
+                        if out_lines[0].startswith("```"):
+                            out_lines = out_lines[1:]
+                        if out_lines and out_lines[-1].startswith("```"):
+                            out_lines = out_lines[:-1]
+                        out = "\n".join(out_lines).strip()
+                    return out
+            except Exception:
+                continue
+    except Exception as e:
+        logger.error(f"Error in evaluate_code_output: {e}")
+
+    return "No standard console output produced."

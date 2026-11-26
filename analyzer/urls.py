@@ -14,5 +14,6 @@ urlpatterns = [
     
     # API endpoints
     path('api/analyze/', views.api_analyze, name='api_analyze'),
+    path('api/run/', views.api_run_code, name='api_run_code'),
     path('api/history/<int:analysis_id>/delete/', views.api_delete_history, name='api_delete_history'),
 ]

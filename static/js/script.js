@@ -53,6 +53,27 @@ const API = {
     return data.result;
   },
 
+  async runCode(code, language) {
+    const response = await fetch('/api/run/', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRFToken': getCsrfToken()
+      },
+      body: JSON.stringify({ code, language })
+    });
+
+    if (!response.ok) {
+      if (response.status === 403 || response.status === 401) {
+        throw new Error('Your session has expired. Please log in again.');
+      }
+      const errData = await response.json().catch(() => ({}));
+      throw new Error(errData.error || 'Failed to execute code.');
+    }
+
+    return await response.json();
+  },
+
   async deleteHistory(id) {
     const response = await fetch(`/api/history/${id}/delete/`, {
       method: 'POST',
@@ -227,15 +248,162 @@ function initExplainer() {
     gutter.scrollTop = codeInput.scrollTop;
   });
 
-  // Tab key indentation
+  // Advanced Editor: Auto-closing pairs, skip-over, backspace pair removal, and smart indentation
+  const PAIRS = {
+    '(': ')',
+    '[': ']',
+    '{': '}',
+    '"': '"',
+    "'": "'",
+    '`': '`'
+  };
+  const CLOSERS = new Set([')', ']', '}', '"', "'", '`']);
+
   codeInput.addEventListener('keydown', (e) => {
+    const val = codeInput.value;
+    const start = codeInput.selectionStart;
+    const end = codeInput.selectionEnd;
+
+    // 1. Tab & Shift+Tab Indentation
     if (e.key === 'Tab') {
       e.preventDefault();
-      const start = codeInput.selectionStart;
-      const end = codeInput.selectionEnd;
-      codeInput.value = codeInput.value.substring(0, start) + '    ' + codeInput.value.substring(end);
-      codeInput.selectionStart = codeInput.selectionEnd = start + 4;
+      if (e.shiftKey) {
+        // Shift+Tab: Unindent
+        if (start === end) {
+          const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+          const line = val.substring(lineStart);
+          const m = line.match(/^( {1,4})/);
+          if (m) {
+            const count = m[1].length;
+            codeInput.value = val.substring(0, lineStart) + val.substring(lineStart + count);
+            codeInput.selectionStart = codeInput.selectionEnd = Math.max(lineStart, start - count);
+          }
+        } else {
+          // Multiline selection unindent
+          const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+          const lineEnd = val.indexOf('\n', end);
+          const effectiveEnd = lineEnd === -1 ? val.length : lineEnd;
+          const lines = val.substring(lineStart, effectiveEnd).split('\n');
+          let firstLineCount = 0;
+          let totalRemoved = 0;
+          const unindented = lines.map((l, i) => {
+            const m = l.match(/^( {1,4})/);
+            if (m) {
+              const count = m[1].length;
+              totalRemoved += count;
+              if (i === 0) firstLineCount = count;
+              return l.substring(count);
+            }
+            return l;
+          }).join('\n');
+          codeInput.value = val.substring(0, lineStart) + unindented + val.substring(effectiveEnd);
+          codeInput.selectionStart = Math.max(lineStart, start - firstLineCount);
+          codeInput.selectionEnd = Math.max(lineStart, end - totalRemoved);
+        }
+      } else {
+        // Tab: Indent
+        if (start === end) {
+          codeInput.value = val.substring(0, start) + '    ' + val.substring(end);
+          codeInput.selectionStart = codeInput.selectionEnd = start + 4;
+        } else {
+          // Multiline selection indent
+          const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+          const lineEnd = val.indexOf('\n', end);
+          const effectiveEnd = lineEnd === -1 ? val.length : lineEnd;
+          const lines = val.substring(lineStart, effectiveEnd).split('\n');
+          const indented = lines.map(l => '    ' + l).join('\n');
+          codeInput.value = val.substring(0, lineStart) + indented + val.substring(effectiveEnd);
+          codeInput.selectionStart = start + 4;
+          codeInput.selectionEnd = end + (lines.length * 4);
+        }
+      }
       updateGutterAndStats();
+      return;
+    }
+
+    // 2. Enter Key: Smart Auto-Indentation & Block Expansion
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const before = val.substring(0, start);
+      const after = val.substring(end);
+      const lineStart = before.lastIndexOf('\n') + 1;
+      const currentLine = before.substring(lineStart);
+      const indentMatch = currentLine.match(/^(\s*)/);
+      let indent = indentMatch ? indentMatch[1] : '';
+
+      const trimmed = currentLine.trimEnd();
+      const opensBlock = trimmed.endsWith(':') || trimmed.endsWith('{') || trimmed.endsWith('(') || trimmed.endsWith('[');
+
+      const prevChar = before.slice(-1);
+      const nextChar = after.charAt(0);
+      const isBetweenBrackets = (prevChar === '{' && nextChar === '}') ||
+                                (prevChar === '(' && nextChar === ')') ||
+                                (prevChar === '[' && nextChar === ']');
+
+      if (isBetweenBrackets) {
+        const extraIndent = indent + '    ';
+        codeInput.value = before + '\n' + extraIndent + '\n' + indent + after;
+        codeInput.selectionStart = codeInput.selectionEnd = start + 1 + extraIndent.length;
+      } else {
+        if (opensBlock) {
+          indent += '    ';
+        }
+        codeInput.value = before + '\n' + indent + after;
+        codeInput.selectionStart = codeInput.selectionEnd = start + 1 + indent.length;
+      }
+      updateGutterAndStats();
+      return;
+    }
+
+    // 3. Auto-Closing Pairs for '(', '[', '{', '"', "'", '`'
+    if (PAIRS[e.key]) {
+      const opener = e.key;
+      const closer = PAIRS[e.key];
+
+      // If text is selected, wrap it
+      if (start !== end) {
+        e.preventDefault();
+        const selected = val.substring(start, end);
+        codeInput.value = val.substring(0, start) + opener + selected + closer + val.substring(end);
+        codeInput.selectionStart = start + 1;
+        codeInput.selectionEnd = end + 1;
+        updateGutterAndStats();
+        return;
+      }
+
+      // If typing quote when next character is identical quote, skip over it
+      if ((opener === '"' || opener === "'" || opener === '`') && val.charAt(start) === opener) {
+        e.preventDefault();
+        codeInput.selectionStart = codeInput.selectionEnd = start + 1;
+        return;
+      }
+
+      // Insert pair
+      e.preventDefault();
+      codeInput.value = val.substring(0, start) + opener + closer + val.substring(end);
+      codeInput.selectionStart = codeInput.selectionEnd = start + 1;
+      updateGutterAndStats();
+      return;
+    }
+
+    // 4. Skip Over Closing Bracket if Typed right before it
+    if (CLOSERS.has(e.key) && start === end && val.charAt(start) === e.key) {
+      e.preventDefault();
+      codeInput.selectionStart = codeInput.selectionEnd = start + 1;
+      return;
+    }
+
+    // 5. Backspace between empty pair deletes both
+    if (e.key === 'Backspace' && start === end && start > 0) {
+      const prev = val.charAt(start - 1);
+      const next = val.charAt(start);
+      if (PAIRS[prev] && PAIRS[prev] === next) {
+        e.preventDefault();
+        codeInput.value = val.substring(0, start - 1) + val.substring(start + 1);
+        codeInput.selectionStart = codeInput.selectionEnd = start - 1;
+        updateGutterAndStats();
+        return;
+      }
     }
   });
 
@@ -266,8 +434,89 @@ function initExplainer() {
     });
   }
 
-  // Action Buttons
-  const actionButtons = document.querySelectorAll('.actions .btn, [data-action]');
+  // Console Runner helper
+  const btnRunCode = document.getElementById('btnRunCode');
+  const terminalShell = document.getElementById('terminalShell');
+  const terminalStatus = document.getElementById('terminalStatus');
+  const terminalOutput = document.getElementById('terminalOutput');
+  const terminalPre = document.getElementById('terminalPre');
+  const terminalClearBtn = document.getElementById('terminalClearBtn');
+
+  async function runAndDisplayConsoleOutput(code, language) {
+    if (!terminalOutput) return;
+
+    if (terminalStatus) {
+      terminalStatus.textContent = 'Running...';
+      terminalStatus.className = 'terminal-tag running';
+    }
+    if (terminalPre) terminalPre.classList.remove('error');
+    terminalOutput.textContent = `> Running ${language} code...\n`;
+
+    if (btnRunCode) btnRunCode.disabled = true;
+
+    try {
+      const resp = await API.runCode(code, language);
+      if (btnRunCode) btnRunCode.disabled = false;
+
+      const out = resp.stdout ? resp.stdout.trim() : '';
+      const err = resp.stderr ? resp.stderr.trim() : '';
+
+      if (err && resp.exit_code !== 0) {
+        if (terminalStatus) {
+          terminalStatus.textContent = `Exit ${resp.exit_code}`;
+          terminalStatus.className = 'terminal-tag error';
+        }
+        if (terminalPre) terminalPre.classList.add('error');
+        terminalOutput.textContent = (out ? out + '\n\n' : '') + `[Error]:\n${err}\n\n[Process terminated with exit code ${resp.exit_code}]`;
+      } else {
+        if (terminalStatus) {
+          terminalStatus.textContent = 'Exit 0';
+          terminalStatus.className = 'terminal-tag';
+        }
+        if (terminalPre) terminalPre.classList.remove('error');
+        terminalOutput.textContent = out || (err ? `[Notice]:\n${err}\n` : 'Program finished with no output (return code 0).');
+      }
+    } catch (e) {
+      if (btnRunCode) btnRunCode.disabled = false;
+      if (terminalStatus) {
+        terminalStatus.textContent = 'Error';
+        terminalStatus.className = 'terminal-tag error';
+      }
+      if (terminalPre) terminalPre.classList.add('error');
+      terminalOutput.textContent = `[Failed to run code]: ${e.message}`;
+    }
+  }
+
+  // Clear Terminal
+  if (terminalClearBtn && terminalOutput) {
+    terminalClearBtn.addEventListener('click', () => {
+      terminalOutput.textContent = 'Console cleared. Click "Run Code" to execute.';
+      if (terminalStatus) {
+        terminalStatus.textContent = 'Ready';
+        terminalStatus.className = 'terminal-tag';
+      }
+      if (terminalPre) terminalPre.classList.remove('error');
+    });
+  }
+
+  // Run Code button
+  if (btnRunCode) {
+    btnRunCode.addEventListener('click', async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const code = codeInput.value.trim();
+      if (!code) {
+        showToast('Please enter some code to execute.', 'warning');
+        return;
+      }
+      const language = langSelect ? langSelect.value : 'Python';
+      showToast('Executing code...', 'info');
+      await runAndDisplayConsoleOutput(code, language);
+    });
+  }
+
+  // Action Buttons (Explain, Find Errors, Fix, Optimize)
+  const actionButtons = document.querySelectorAll('.actions button[data-action]');
   actionButtons.forEach((btn) => {
     btn.addEventListener('click', async () => {
       const code = codeInput.value.trim();
@@ -281,6 +530,9 @@ function initExplainer() {
 
       renderLoadingState(action);
 
+      // Automatically execute code in background to populate terminal as well
+      runAndDisplayConsoleOutput(code, language);
+
       try {
         const result = await API.analyze(code, language, action);
         renderAiResultPanel(result, action);
@@ -291,6 +543,13 @@ function initExplainer() {
       }
     });
   });
+        }
+        if (terminalPre) terminalPre.classList.add('error');
+        terminalOutput.textContent = `[Failed to run code]: ${e.message}`;
+        showToast(e.message || 'Error running code.', 'error');
+      }
+    });
+  }
 
   updateGutterAndStats();
 }
@@ -337,6 +596,7 @@ function renderAiResultPanel(res, action) {
   let html = `
     <div class="tabs">
       <button class="tab ${activeTab === 'overview' ? 'active' : ''}" data-tab-target="overview">Overview</button>
+      <button class="tab ${activeTab === 'output' ? 'active' : ''}" data-tab-target="output">Output</button>
       <button class="tab ${activeTab === 'line' ? 'active' : ''}" data-tab-target="line">Line-by-Line</button>
       <button class="tab ${activeTab === 'errors' ? 'active' : ''}" data-tab-target="errors">Errors</button>
       <button class="tab ${activeTab === 'fixed' ? 'active' : ''}" data-tab-target="fixed">Fix / Rewrite</button>
@@ -350,6 +610,14 @@ function renderAiResultPanel(res, action) {
           <div class="res-title">Summary</div>
           <p class="res-text">${formatTextHtml(res.overview || 'Analysis completed successfully.')}</p>
         </div>
+        ${res.output && res.output !== 'No standard output produced.' && res.output !== 'No standard console output captured.' ? `
+          <div class="res-block">
+            <div class="res-title">Evaluated Output (stdout)</div>
+            <div class="codeblock" style="margin-top:6px">
+              <pre><code>${escapeHtml(res.output)}</code></pre>
+            </div>
+          </div>
+        ` : ''}
         ${res.suggestions && res.suggestions.length ? `
           <div class="res-block">
             <div class="res-title">Key Suggestions & Recommendations</div>
@@ -358,6 +626,21 @@ function renderAiResultPanel(res, action) {
             </ul>
           </div>
         ` : ''}
+      </div>
+
+      <!-- OUTPUT PANEL -->
+      <div class="tab-panel ${activeTab === 'output' ? 'active' : ''}" id="panel-output">
+        <div class="res-block">
+          <div class="res-title">Program Execution Output (stdout)</div>
+          <div class="codeblock mb-md">
+            <header>
+              <span>Terminal Output</span>
+              <button class="btn btn-quiet btn-sm" id="btnCopyOutput">Copy Output</button>
+            </header>
+            <pre><code id="outputCodeText">${escapeHtml(res.output || 'No standard output produced.')}</code></pre>
+          </div>
+          <p class="res-text">This displays the evaluated standard output stream when running this code snippet.</p>
+        </div>
       </div>
 
       <!-- LINE BY LINE PANEL -->
@@ -491,6 +774,18 @@ function renderAiResultPanel(res, action) {
       }
     });
   }
+
+  const btnCopyOutput = container.querySelector('#btnCopyOutput');
+  if (btnCopyOutput) {
+    btnCopyOutput.addEventListener('click', () => {
+      const codeEl = container.querySelector('#outputCodeText');
+      if (codeEl) {
+        navigator.clipboard.writeText(codeEl.textContent).then(() => {
+          showToast('Output copied to clipboard!', 'success');
+        });
+      }
+    });
+  }
 }
 
 function getIssueBadgeClass(type) {
@@ -605,22 +900,56 @@ function initHistory() {
 
       const res = record.result || {};
       if (overviewEl) {
-        overviewEl.innerHTML = `<p>${escapeHtml(res.overview || 'No summary details recorded.')}</p>`;
+        overviewEl.innerHTML = `<p>${formatTextHtml(res.overview || 'No summary details recorded.')}</p>`;
       }
 
       if (extraEl) {
         let extraHtml = '';
-        if (res.corrected_code) {
+        if (res.errors && res.errors.length) {
+          extraHtml += `
+            <div class="res-block">
+              <div class="res-title">Detected Issues (${res.errors.length})</div>
+              ${res.errors.map(err => {
+                const badge = getIssueBadgeClass(err.type);
+                return `
+                  <div class="issue ${badge.card}" style="margin-bottom:8px">
+                    <div class="issue-head">
+                      <strong>${escapeHtml(err.type || 'Issue')}</strong>
+                      <span class="tag ${badge.tag}">${escapeHtml(err.line || 'General')}</span>
+                    </div>
+                    <p>${formatTextHtml(err.explanation || '')}</p>
+                    ${err.solution ? `<div class="fix"><strong>Suggested Fix:</strong> ${formatTextHtml(err.solution)}</div>` : ''}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `;
+        }
+        if (res.corrected_code && res.corrected_code.trim() && res.corrected_code.trim() !== record.code.trim()) {
           extraHtml += `<div class="res-block"><div class="res-title">Corrected Code</div><div class="codeblock"><pre><code>${escapeHtml(res.corrected_code)}</code></pre></div></div>`;
+        }
+        if (res.optimized_code && res.optimized_code.trim() && res.optimized_code.trim() !== record.code.trim() && res.optimized_code.trim() !== (res.corrected_code || '').trim()) {
+          extraHtml += `<div class="res-block"><div class="res-title">Optimized Code</div><div class="codeblock"><pre><code>${escapeHtml(res.optimized_code)}</code></pre></div></div>`;
         }
         if (res.time_complexity || res.space_complexity) {
           extraHtml += `
             <div class="res-block">
               <div class="res-title">Complexity Breakdown</div>
               <div class="cx-grid">
-                <div class="cx"><span>Time Complexity</span><b>${escapeHtml(res.time_complexity || 'O(n)')}</b></div>
+                <div class="cx"><span>Time Complexity</span><b>${escapeHtml(res.time_complexity || 'O(1)')}</b></div>
                 <div class="cx"><span>Space Complexity</span><b>${escapeHtml(res.space_complexity || 'O(1)')}</b></div>
               </div>
+              ${res.complexity_explanation ? `<p class="res-text" style="margin-top:10px">${formatTextHtml(res.complexity_explanation)}</p>` : ''}
+            </div>
+          `;
+        }
+        if (res.suggestions && res.suggestions.length) {
+          extraHtml += `
+            <div class="res-block">
+              <div class="res-title">Key Suggestions</div>
+              <ul class="bullets">
+                ${res.suggestions.map(s => `<li>${formatTextHtml(s)}</li>`).join('')}
+              </ul>
             </div>
           `;
         }

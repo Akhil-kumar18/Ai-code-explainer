@@ -153,18 +153,7 @@
 
 <!-- Serialized history data for JavaScript modal population -->
 <script id="historyDatabaseData" type="application/json">
-[
-  {% for item in analyses %}
-    {
-      "id": "{{ item.id }}",
-      "language": "{{ item.language|escapejs }}",
-      "action": "{{ item.action|escapejs }}",
-      "date": "{{ item.created_at|date:"M d, Y - H:i"|escapejs }}",
-      "code": "{{ item.code|escapejs }}",
-      "result": {{ item.result|default:"{}"|safe }}
-    }{% if not forloop.last %},{% endif %}
-  {% endfor %}
-]
+{{ analyses_json|default:"[]"|safe }}
 </script>
 <script src="{% static 'js/script.js' %}"></script>
 </body>

@@ -10,7 +10,76 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%237c6cff'/><text x='50%' y='65%' font-size='50' font-weight='bold' font-family='monospace' fill='%23ffffff' text-anchor='middle'>&lt;/&gt;</text></svg>" />
-<link rel="stylesheet" href="{% static 'css/style.css' %}" />
+<link rel="stylesheet" href="{% static 'css/style.css' %}?v=3.2" />
+<style>
+  .actions { display: grid !important; grid-template-columns: 1.15fr repeat(4, 1fr) !important; gap: 10px !important; margin-top: 14px !important; }
+  .btn-run {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%) !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 7px !important;
+    box-shadow: 0 8px 20px -8px rgba(16, 185, 129, 0.7) !important;
+    border: 1px solid rgba(16, 185, 129, 0.4) !important;
+    border-radius: var(--r-md, 12px) !important;
+    cursor: pointer;
+  }
+  .btn-run:hover {
+    background: linear-gradient(135deg, #34d399 0%, #059669 100%) !important;
+    transform: translateY(-1px);
+  }
+  .terminal-shell {
+    margin-top: 16px !important;
+    border: 1px solid var(--border, rgba(255,255,255,0.1)) !important;
+    border-radius: var(--r-lg, 14px) !important;
+    background: #090d16 !important;
+    overflow: hidden !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3) !important;
+  }
+  .terminal-head {
+    display: flex !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    padding: 9px 14px !important;
+    background: rgba(255, 255, 255, 0.04) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  }
+  .terminal-title {
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    font-family: var(--mono, monospace) !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    color: #94a3b8 !important;
+  }
+  .terminal-tag {
+    font-size: 11px !important;
+    padding: 2px 7px !important;
+    border-radius: 6px !important;
+    background: rgba(16, 185, 129, 0.15) !important;
+    color: #34d399 !important;
+    border: 1px solid rgba(16, 185, 129, 0.25) !important;
+    font-family: var(--mono, monospace) !important;
+  }
+  .terminal-tag.running { background: rgba(245, 158, 11, 0.15) !important; color: #fbbf24 !important; border-color: rgba(245, 158, 11, 0.25) !important; }
+  .terminal-tag.error { background: rgba(239, 68, 68, 0.15) !important; color: #f87171 !important; border-color: rgba(239, 68, 68, 0.25) !important; }
+  .terminal-pre {
+    padding: 12px 16px !important;
+    margin: 0 !important;
+    max-height: 200px !important;
+    overflow-y: auto !important;
+    font-family: var(--mono, monospace) !important;
+    font-size: 13px !important;
+    line-height: 20px !important;
+    color: #38bdf8 !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+  .terminal-pre.error { color: #f87171 !important; }
+</style>
 </head>
 <body>
 {% csrf_token %}
@@ -97,10 +166,29 @@
           </div>
 
           <div class="actions">
+            <button class="btn btn-run" id="btnRunCode" type="button" title="Execute code and print console output">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              <span>Run Code</span>
+            </button>
             <button class="btn btn-primary" data-action="Explain Code">Explain Code</button>
             <button class="btn btn-ghost" data-action="Find Errors">Find Errors</button>
             <button class="btn btn-ghost" data-action="Fix Code">Fix Code</button>
             <button class="btn btn-ghost" data-action="Optimize Code">Optimize Code</button>
+          </div>
+
+          <!-- Terminal / Console Output Drawer -->
+          <div class="terminal-shell" id="terminalShell">
+            <div class="terminal-head">
+              <div class="terminal-title">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                <span>Console Output</span>
+                <span class="terminal-tag" id="terminalStatus">Ready</span>
+              </div>
+              <div class="terminal-tools">
+                <button class="btn btn-quiet btn-sm" id="terminalClearBtn" type="button">Clear</button>
+              </div>
+            </div>
+            <pre class="terminal-pre" id="terminalPre"><code id="terminalOutput">Click "Run Code" to execute your code and see the printed output here.</code></pre>
           </div>
         </section>
 
@@ -125,6 +213,240 @@
     </div>
   </div>
 </div>
-<script src="{% static 'js/script.js' %}"></script>
+<script src="{% static 'js/script.js' %}?v=3.5"></script>
+<script>
+(function() {
+  const codeInput = document.getElementById('codeInput');
+  const gutter = document.getElementById('gutter');
+  const editorStats = document.getElementById('editorStats');
+  const langSelect = document.getElementById('langSelect');
+  const btnRunCode = document.getElementById('btnRunCode');
+  const terminalStatus = document.getElementById('terminalStatus');
+  const terminalOutput = document.getElementById('terminalOutput');
+  const terminalPre = document.getElementById('terminalPre');
+  const terminalClearBtn = document.getElementById('terminalClearBtn');
+
+  function updateGutter() {
+    if (!codeInput || !gutter) return;
+    const lines = codeInput.value.split('\n');
+    let h = '';
+    for (let i = 1; i <= lines.length; i++) h += i + '<br/>';
+    gutter.innerHTML = h;
+    if (editorStats) editorStats.textContent = lines.length + ' lines · ' + codeInput.value.length + ' chars';
+  }
+
+  if (codeInput && !codeInput._advancedEditor) {
+    codeInput._advancedEditor = true;
+
+    const PAIRS = { '(': ')', '[': ']', '{': '}', '"': '"', "'": "'", '`': '`' };
+    const CLOSERS = new Set([')', ']', '}', '"', "'", '`']);
+
+    codeInput.addEventListener('keydown', function(e) {
+      if (e.ctrlKey || e.altKey || e.metaKey) return;
+      const val = codeInput.value;
+      const start = codeInput.selectionStart;
+      const end = codeInput.selectionEnd;
+
+      // Tab / Shift+Tab Indentation
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        if (e.shiftKey) {
+          if (start === end) {
+            const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            const line = val.substring(lineStart);
+            const m = line.match(/^( {1,4})/);
+            if (m) {
+              const count = m[1].length;
+              codeInput.value = val.substring(0, lineStart) + val.substring(lineStart + count);
+              codeInput.selectionStart = codeInput.selectionEnd = Math.max(lineStart, start - count);
+            }
+          } else {
+            const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            const lineEnd = val.indexOf('\n', end);
+            const effectiveEnd = lineEnd === -1 ? val.length : lineEnd;
+            const lines = val.substring(lineStart, effectiveEnd).split('\n');
+            let firstCount = 0, totalRemoved = 0;
+            const unindented = lines.map((l, i) => {
+              const m = l.match(/^( {1,4})/);
+              if (m) {
+                const count = m[1].length;
+                totalRemoved += count;
+                if (i === 0) firstCount = count;
+                return l.substring(count);
+              }
+              return l;
+            }).join('\n');
+            codeInput.value = val.substring(0, lineStart) + unindented + val.substring(effectiveEnd);
+            codeInput.selectionStart = Math.max(lineStart, start - firstCount);
+            codeInput.selectionEnd = Math.max(lineStart, end - totalRemoved);
+          }
+        } else {
+          if (start === end) {
+            codeInput.value = val.substring(0, start) + '    ' + val.substring(end);
+            codeInput.selectionStart = codeInput.selectionEnd = start + 4;
+          } else {
+            const lineStart = val.lastIndexOf('\n', start - 1) + 1;
+            const lineEnd = val.indexOf('\n', end);
+            const effectiveEnd = lineEnd === -1 ? val.length : lineEnd;
+            const lines = val.substring(lineStart, effectiveEnd).split('\n');
+            const indented = lines.map(l => '    ' + l).join('\n');
+            codeInput.value = val.substring(0, lineStart) + indented + val.substring(effectiveEnd);
+            codeInput.selectionStart = start + 4;
+            codeInput.selectionEnd = end + (lines.length * 4);
+          }
+        }
+        updateGutter();
+        return;
+      }
+
+      // Enter Key: Auto-indentation & colon/brace expansion
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const before = val.substring(0, start);
+        const after = val.substring(end);
+        const lineStart = before.lastIndexOf('\n') + 1;
+        const currentLine = before.substring(lineStart);
+        const m = currentLine.match(/^(\s*)/);
+        let indent = m ? m[1] : '';
+
+        const trimmed = currentLine.trimEnd();
+        const opensBlock = trimmed.endsWith(':') || trimmed.endsWith('{') || trimmed.endsWith('(') || trimmed.endsWith('[');
+
+        const prevChar = before.slice(-1);
+        const nextChar = after.charAt(0);
+        const isBetweenBrackets = (prevChar === '{' && nextChar === '}') ||
+                                  (prevChar === '(' && nextChar === ')') ||
+                                  (prevChar === '[' && nextChar === ']');
+
+        if (isBetweenBrackets) {
+          const extraIndent = indent + '    ';
+          codeInput.value = before + '\n' + extraIndent + '\n' + indent + after;
+          codeInput.selectionStart = codeInput.selectionEnd = start + 1 + extraIndent.length;
+        } else {
+          if (opensBlock) indent += '    ';
+          codeInput.value = before + '\n' + indent + after;
+          codeInput.selectionStart = codeInput.selectionEnd = start + 1 + indent.length;
+        }
+        updateGutter();
+        return;
+      }
+
+      // Skip over closing bracket / quote if typed right before it
+      if (CLOSERS.has(e.key) && start === end && val.charAt(start) === e.key) {
+        e.preventDefault();
+        codeInput.selectionStart = codeInput.selectionEnd = start + 1;
+        return;
+      }
+
+      // Auto-closing quotes and brackets
+      if (PAIRS[e.key]) {
+        const opener = e.key;
+        const closer = PAIRS[e.key];
+        e.preventDefault();
+        if (start !== end) {
+          const selected = val.substring(start, end);
+          codeInput.value = val.substring(0, start) + opener + selected + closer + val.substring(end);
+          codeInput.selectionStart = start + 1;
+          codeInput.selectionEnd = end + 1;
+        } else {
+          codeInput.value = val.substring(0, start) + opener + closer + val.substring(end);
+          codeInput.selectionStart = codeInput.selectionEnd = start + 1;
+        }
+        updateGutter();
+        return;
+      }
+
+      // Backspace between empty pair deletes both
+      if (e.key === 'Backspace' && start === end && start > 0) {
+        const prev = val.charAt(start - 1);
+        const next = val.charAt(start);
+        if (PAIRS[prev] && PAIRS[prev] === next) {
+          e.preventDefault();
+          codeInput.value = val.substring(0, start - 1) + val.substring(start + 1);
+          codeInput.selectionStart = codeInput.selectionEnd = start - 1;
+          updateGutter();
+          return;
+        }
+      }
+    });
+  }
+
+  // Console execution helper
+  async function execCode() {
+    if (!codeInput) return;
+    const code = codeInput.value.trim();
+    if (!code) return;
+    const language = langSelect ? langSelect.value : 'Python';
+
+    if (terminalStatus) {
+      terminalStatus.textContent = 'Running...';
+      terminalStatus.className = 'terminal-tag running';
+    }
+    if (terminalPre) terminalPre.classList.remove('error');
+    if (terminalOutput) terminalOutput.textContent = '> Running ' + language + ' code in runtime...\n';
+
+    try {
+      const csrf = (document.querySelector('[name=csrfmiddlewaretoken]') || {}).value || '';
+      const r = await fetch('/api/run/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrf },
+        body: JSON.stringify({ code: code, language: language })
+      });
+      const data = await r.json();
+      const out = (data.stdout || '').trim();
+      const err = (data.stderr || '').trim();
+
+      if (err && data.exit_code !== 0) {
+        if (terminalStatus) {
+          terminalStatus.textContent = 'Exit ' + data.exit_code;
+          terminalStatus.className = 'terminal-tag error';
+        }
+        if (terminalPre) terminalPre.classList.add('error');
+        if (terminalOutput) terminalOutput.textContent = (out ? out + '\n\n' : '') + '[Error]:\n' + err + '\n\n[Process exited with code ' + data.exit_code + ']';
+      } else {
+        if (terminalStatus) {
+          terminalStatus.textContent = 'Exit 0';
+          terminalStatus.className = 'terminal-tag';
+        }
+        if (terminalPre) terminalPre.classList.remove('error');
+        if (terminalOutput) terminalOutput.textContent = out || (err ? '[Notice]:\n' + err : 'Program finished with no output (return code 0).');
+      }
+    } catch (e) {
+      if (terminalStatus) {
+        terminalStatus.textContent = 'Error';
+        terminalStatus.className = 'terminal-tag error';
+      }
+      if (terminalPre) terminalPre.classList.add('error');
+      if (terminalOutput) terminalOutput.textContent = '[Failed to run code]: ' + e.message;
+    }
+  }
+
+  if (btnRunCode && !btnRunCode._init) {
+    btnRunCode._init = true;
+    btnRunCode.addEventListener('click', function(e) {
+      e.preventDefault();
+      execCode();
+    });
+  }
+
+  if (terminalClearBtn && terminalOutput) {
+    terminalClearBtn.addEventListener('click', function() {
+      terminalOutput.textContent = 'Console cleared. Click "Run Code" to execute.';
+      if (terminalStatus) {
+        terminalStatus.textContent = 'Ready';
+        terminalStatus.className = 'terminal-tag';
+      }
+      if (terminalPre) terminalPre.classList.remove('error');
+    });
+  }
+
+  // Also auto-run and populate terminal whenever any AI action button is clicked
+  document.querySelectorAll('.actions button[data-action]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      execCode();
+    });
+  });
+})();
+</script>
 </body>
 </html>

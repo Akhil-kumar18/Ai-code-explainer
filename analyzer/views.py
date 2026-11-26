@@ -1,4 +1,8 @@
+import os
+import sys
 import json
+import subprocess
+import tempfile
 from django.shortcuts import render, redirect, get_object_or_404
 from django.contrib.auth import login, logout, authenticate
 from django.contrib.auth.models import User
@@ -8,7 +12,7 @@ from django.http import JsonResponse
 from django.db.models import Count
 
 from .models import CodeAnalysis
-from .ai_service import analyze_code
+from .ai_service import analyze_code, evaluate_code_output
 
 # ---------------------------------------------------------------------------
 # Public Pages & Auth
@@ -115,10 +119,11 @@ def dashboard_view(request):
     total_analyses = user_analyses.count()
 
     # Stat counts
-    code_explanations = user_analyses.filter(action__iexact='explain').count() + user_analyses.filter(action__icontains='Explain').count()
-    errors_found = user_analyses.filter(action__iexact='errors').count() + user_analyses.filter(action__icontains='Errors').count()
-    code_fixes = user_analyses.filter(action__iexact='fix').count() + user_analyses.filter(action__icontains='Fix').count()
-    optimizations = user_analyses.filter(action__iexact='optimize').count() + user_analyses.filter(action__icontains='Optimize').count()
+    from django.db.models import Q
+    code_explanations = user_analyses.filter(Q(action__icontains='explain')).count()
+    errors_found = user_analyses.filter(Q(action__icontains='error')).count()
+    code_fixes = user_analyses.filter(Q(action__icontains='fix')).count()
+    optimizations = user_analyses.filter(Q(action__icontains='optimize')).count()
 
     recent_analyses = user_analyses[:5]
 
@@ -147,7 +152,21 @@ def explainer_view(request):
 @login_required
 def history_view(request):
     user_analyses = CodeAnalysis.objects.filter(user=request.user)
-    return render(request, 'history.html', {'analyses': user_analyses})
+    analyses_data = []
+    for item in user_analyses:
+        analyses_data.append({
+            'id': str(item.id),
+            'language': item.language,
+            'action': item.action,
+            'date': item.created_at.strftime('%b %d, %Y - %H:%M'),
+            'code': item.code,
+            'result': item.result if isinstance(item.result, dict) else {},
+        })
+
+    return render(request, 'history.html', {
+        'analyses': user_analyses,
+        'analyses_json': json.dumps(analyses_data)
+    })
 
 
 @login_required
@@ -229,6 +248,85 @@ def api_analyze(request):
         'action': display_action,
         'date': record.created_at.strftime('%b %d, %Y'),
         'result': ai_result
+    })
+
+
+@login_required
+def api_run_code(request):
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Method not allowed. Use POST.'}, status=405)
+
+    try:
+        data = json.loads(request.body.decode('utf-8'))
+    except Exception:
+        data = request.POST
+
+    code = data.get('code', '').strip()
+    language = data.get('language', 'Python').strip().lower()
+
+    if not code:
+        return JsonResponse({'success': False, 'error': 'No code provided to execute.'}, status=400)
+
+    stdout = ""
+    stderr = ""
+    exit_code = 0
+
+    try:
+        if 'python' in language:
+            with tempfile.NamedTemporaryFile('w', suffix='.py', delete=False, encoding='utf-8') as f:
+                f.write(code)
+                temp_name = f.name
+            try:
+                proc = subprocess.run(
+                    [sys.executable, '-u', temp_name],
+                    capture_output=True,
+                    text=True,
+                    timeout=6
+                )
+                stdout = proc.stdout
+                stderr = proc.stderr
+                exit_code = proc.returncode
+            finally:
+                if os.path.exists(temp_name):
+                    try:
+                        os.unlink(temp_name)
+                    except OSError:
+                        pass
+
+        elif 'javascript' in language or 'js' in language:
+            with tempfile.NamedTemporaryFile('w', suffix='.js', delete=False, encoding='utf-8') as f:
+                f.write(code)
+                temp_name = f.name
+            try:
+                proc = subprocess.run(
+                    ['node', temp_name],
+                    capture_output=True,
+                    text=True,
+                    timeout=6
+                )
+                stdout = proc.stdout
+                stderr = proc.stderr
+                exit_code = proc.returncode
+            finally:
+                if os.path.exists(temp_name):
+                    try:
+                        os.unlink(temp_name)
+                    except OSError:
+                        pass
+        else:
+            stdout = evaluate_code_output(code, language)
+    except subprocess.TimeoutExpired:
+        stderr = "Execution timed out (limit: 6 seconds). Infinite loop or heavy process detected."
+        exit_code = 124
+    except Exception as e:
+        stderr = f"Execution error: {str(e)}"
+        exit_code = 1
+
+    return JsonResponse({
+        'success': True,
+        'stdout': stdout,
+        'stderr': stderr,
+        'exit_code': exit_code
     })
 
 
